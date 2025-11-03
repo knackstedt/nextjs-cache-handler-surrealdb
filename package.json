@@ -1,6 +1,6 @@
 {
     "name": "nextjs-cache-handler-surrealdb",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "description": "NextJS Cache handler using SurrealDB as the backing store.",
     "main": "dist/main.js",
     "author": "Andrew G. Knackstedt",
