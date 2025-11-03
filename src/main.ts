@@ -34,9 +34,14 @@ export default class NextJSSurrealDBCache {
 
         this.tableName = options.tableName ?? 'next_cache';
 
-        this._connect().catch(err => {
-            console.error("Failed to connect SurrealDBCacheHandler to database!\n" + err.message + '\n' + err.stack);
-        });
+        this._connect()
+            .then(() => {
+                this._buildCacheSchema();
+                this.hasConnected = true;
+                options.logger?.info("SurrealDBCacheHandler connected to database.");
+            }).catch(err => {
+                console.error("Failed to connect SurrealDBCacheHandler to database!\n" + err.message + '\n' + err.stack);
+            });
 
         if (this.options.autoSweepExpired) {
             const intervalMs = this.options.autoSweepIntervalMs ?? 10 * 60 * 1000;
@@ -68,6 +73,7 @@ export default class NextJSSurrealDBCache {
         }
 
         this.isConnected = true;
+        this.hasConnected = true;
     }
 
     /**
@@ -124,11 +130,23 @@ export default class NextJSSurrealDBCache {
 
     private async _buildCacheSchema() {
         await this.db.query(
-            `CREATE TABLE OVERWRITE type::table($table)`,
+            `DEFINE TABLE OVERWRITE type::table($table) SCHEMALESS TYPE NORMAL COMMENT 'Cache table for NextJS cache handler'`,
             { table: this.tableName }
         );
         await this.db.query(
-            `CREATE TABLE IF NOT EXISTS type::table($table)`,
+            `DEFINE FIELD OVERWRITE lastModified ON TABLE type::table($table) TYPE int`,
+            { table: this.tableName }
+        );
+        await this.db.query(
+            `DEFINE FIELD OVERWRITE tags ON TABLE type::table($table) TYPE array<string>`,
+            { table: this.tableName }
+        );
+        await this.db.query(
+            `DEFINE INDEX OVERWRITE tagsIndex ON TABLE type::table($table) COLUMNS tags`,
+            { table: this.tableName }
+        );
+        await this.db.query(
+            `DEFINE FIELD OVERWRITE value ON TABLE type::table($table)`,
             { table: this.tableName }
         );
     }
