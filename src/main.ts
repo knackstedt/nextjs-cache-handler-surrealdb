@@ -10,7 +10,7 @@ type CacheRecord = {
 /**
  * A cache handler that uses SurrealDB as the backend.
  */
-export default class NextJSSurrealDBCache {
+export class BaseNextJSSurrealDBCache {
 
     private db: Surreal;
 
@@ -36,7 +36,9 @@ export default class NextJSSurrealDBCache {
 
         this._connect()
             .then(() => {
-                this._buildCacheSchema();
+                if (!this.options.disableSchemaBuild) {
+                    this._buildCacheSchema();
+                }
                 this.hasConnected = true;
                 options.logger?.info("SurrealDBCacheHandler connected to database.");
             }).catch(err => {
@@ -129,24 +131,25 @@ export default class NextJSSurrealDBCache {
     }
 
     private async _buildCacheSchema() {
+        const tableId = `\`${this.tableName.replace(/`/g, '\\`') }\``;
         await this.db.query(
-            `DEFINE TABLE OVERWRITE type::table($table) SCHEMALESS TYPE NORMAL COMMENT 'Cache table for NextJS cache handler'`,
+            `DEFINE TABLE OVERWRITE ${tableId} SCHEMALESS TYPE NORMAL COMMENT 'Cache table for NextJS cache handler'`,
             { table: this.tableName }
         );
         await this.db.query(
-            `DEFINE FIELD OVERWRITE lastModified ON TABLE type::table($table) TYPE int`,
+            `DEFINE FIELD OVERWRITE lastModified ON TABLE ${tableId} TYPE int`,
             { table: this.tableName }
         );
         await this.db.query(
-            `DEFINE FIELD OVERWRITE tags ON TABLE type::table($table) TYPE array<string>`,
+            `DEFINE FIELD OVERWRITE tags ON TABLE ${tableId} TYPE array<string>`,
             { table: this.tableName }
         );
         await this.db.query(
-            `DEFINE INDEX OVERWRITE tagsIndex ON TABLE type::table($table) COLUMNS tags`,
+            `DEFINE INDEX OVERWRITE tagsIndex ON TABLE ${tableId} COLUMNS tags`,
             { table: this.tableName }
         );
         await this.db.query(
-            `DEFINE FIELD OVERWRITE value ON TABLE type::table($table)`,
+            `DEFINE FIELD OVERWRITE \`value\` ON TABLE ${tableId}`,
             { table: this.tableName }
         );
     }
@@ -166,7 +169,7 @@ export default class NextJSSurrealDBCache {
 
             // Check expiration
             const maxAgeMs = this.options.maxAgeMs;
-            if (maxAgeMs) {
+            if (maxAgeMs && maxAgeMs != -1) {
                 const now = Date.now();
                 if (record.lastModified + maxAgeMs < now) {
                     // Entry has expired
@@ -206,5 +209,28 @@ export default class NextJSSurrealDBCache {
             `DELETE type::table($table) WHERE tags CONTAINS ANY $tags`,
             { table: this.options.tableName, tags }
         );
+    }
+}
+
+
+export default class NextJSSurrealDBCache extends BaseNextJSSurrealDBCache {
+    constructor(options) {
+
+        super({
+            url: process.env['SURREALDB_URL'],
+            signinOpts: {
+                username: process.env['SURREALDB_USERNAME'],
+                password: process.env['SURREALDB_PASSWORD'],
+                scope: process.env['SURREALDB_SCOPE']
+            },
+            useOpts: {
+                namespace: process.env['SURREALDB_NAMESPACE'],
+                database: process.env['SURREALDB_DATABASE']
+            },
+            tableName: process.env['NEXT_SURREALDB_CACHE_TABLE'] || 'next_cache',
+            autoSweepExpired: Boolean(process.env['NEXT_SURREALDB_CACHE_AUTO_SWEEP'] || 'true'),
+            autoSweepIntervalMs: parseInt(process.env['NEXT_SURREALDB_CACHE_AUTO_SWEEP_INTERVAL_MS']) || 5 * 60 * 1000,
+            maxAgeMs: parseInt(process.env['NEXT_SURREALDB_CACHE_MAX_AGE_MS']) ?? 5 * 60 * 1000
+        });
     }
 }

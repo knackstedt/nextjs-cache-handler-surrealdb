@@ -33,6 +33,12 @@ export type SurrealDBCacheHandlerOptions = {
      * @default false
      */
     autoSweepExpired?: boolean;
+    /**
+     * Disable automatically creating the table schema.
+     * This should be left enabled unless you have a specific reason to disable it.
+     * @default false
+     */
+    disableSchemaBuild?: boolean;
 
     /**
      * Interval in milliseconds to sweep for expired entries.
